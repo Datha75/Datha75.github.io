@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Chấm Công">
+    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2830/2830305.png">
+
+    <title>Chấm Công Expert</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700;900&display=swap');
+        body { 
+            font-family: 'Montserrat', sans-serif; 
+            background-color: #e0e5ec; 
+            /* Tránh việc người dùng kéo trang gây reload trên iOS */
+            overscroll-behavior: none;
+            padding-top: env(safe-area-inset-top); /* Tránh tai thỏ iPhone */
+        }
+        .neu-flat { background-color: #e0e5ec; box-shadow: 6px 6px 12px #b8b9be, -6px -6px 12px #ffffff; }
+        .btn-check { -webkit-tap-highlight-color: transparent; transition: transform 0.1s active; }
+        .btn-check:active { transform: scale(0.95); }
+        
+        /* Tối ưu vùng cuộn cho iPhone */
+        .scroll-area { 
+            overflow-y: auto; 
+            -webkit-overflow-scrolling: touch; 
+            max-height: 40vh;
+        }
+    </style>
+</head>
+<body class="p-5">
+
+    <div class="flex flex-col items-center mb-8">
+        <h1 class="text-xl font-black text-indigo-600 uppercase tracking-widest">Chấm Công Pro</h1>
+        <div id="clock" class="text-3xl font-mono font-black text-slate-700 mt-2">00:00:00</div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-5 mb-8">
+        <button onclick="stamp('in')" class="btn-check h-32 bg-emerald-500 text-white rounded-[2.5rem] shadow-lg font-black text-xl">CHECK IN</button>
+        <button onclick="stamp('out')" class="btn-check h-32 bg-rose-500 text-white rounded-[2.5rem] shadow-lg font-black text-xl">CHECK OUT</button>
+    </div>
+
+    <div class="neu-flat rounded-3xl p-5 mb-8 flex justify-around text-center">
+        <div>
+            <p class="text-[10px] font-bold text-slate-400 uppercase">Tháng này</p>
+            <p id="totalMonth" class="text-xl font-black text-indigo-600 font-mono">$0.00</p>
+        </div>
+        <div class="w-[1px] bg-slate-200"></div>
+        <div>
+            <p class="text-[10px] font-bold text-slate-400 uppercase">Cuối tuần</p>
+            <p id="totalWknd" class="text-xl font-black text-orange-500 font-mono">$0.00</p>
+        </div>
+    </div>
+
+    <div class="neu-flat rounded-3xl overflow-hidden">
+        <div class="scroll-area">
+            <table class="w-full text-left">
+                <thead class="bg-slate-700 text-[10px] text-white uppercase">
+                    <tr>
+                        <th class="p-4">Ngày</th>
+                        <th class="p-4">Giờ</th>
+                        <th class="p-4 text-right">Lương</th>
+                    </tr>
+                </thead>
+                <tbody id="logs" class="text-sm font-bold text-slate-600 divide-y divide-slate-100">
+                    </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        const getDb = () => JSON.parse(localStorage.getItem('IOS_LOGS') || '[]');
+        const saveDb = (d) => { localStorage.setItem('IOS_LOGS', JSON.stringify(d)); render(); };
+
+        function stamp(type) {
+            const db = getDb();
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
+            
+            if (type === 'in') {
+                if (db.length > 0 && !db[0].out) return alert("Bạn đang trong ca làm!");
+                db.unshift({
+                    id: Date.now(),
+                    date: now.toLocaleDateString('en-GB'),
+                    in: timeStr,
+                    out: null,
+                    isWknd: (now.getDay() === 0 || now.getDay() === 6)
+                });
+            } else {
+                if (!db.length || db[0].out) return alert("Chưa Check-in!");
+                db[0].out = timeStr;
+            }
+            saveDb(db);
+        }
+
+        function render() {
+            const db = getDb();
+            const list = document.getElementById('logs');
+            let mTotal = 0, wTotal = 0;
+            const rate = 25.0; // Mức lương mặc định
+
+            list.innerHTML = db.map(l => {
+                let pay = 0;
+                if (l.in && l.out) {
+                    const [h1, m1] = l.in.split(':').map(Number);
+                    const [h2, m2] = l.out.split(':').map(Number);
+                    let diff = (h2 + m2/60) - (h1 + m1/60);
+                    if (diff < 0) diff += 24;
+                    pay = (diff - 0.5) * rate; // Trừ 30p nghỉ
+                    if (l.isWknd) { pay *= 1.5; wTotal += pay; }
+                    else { mTotal += pay; }
+                }
+
+                return `<tr class="bg-white">
+                    <td class="p-4 text-[11px]">${l.date}</td>
+                    <td class="p-4 font-mono">${l.in} - ${l.out || '..'}</td>
+                    <td class="p-4 text-right font-black text-indigo-600">$${pay.toFixed(2)}</td>
+                </tr>`;
+            }).join('');
+
+            document.getElementById('totalMonth').innerText = "$" + mTotal.toFixed(2);
+            document.getElementById('totalWknd').innerText = "$" + wTotal.toFixed(2);
+        }
+
+        setInterval(() => {
+            document.getElementById('clock').innerText = new Date().toLocaleTimeString('en-GB');
+        }, 1000);
+
+        render();
+    </script>
+</body>
+</html>
